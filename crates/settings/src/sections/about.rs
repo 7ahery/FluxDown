@@ -211,6 +211,7 @@ fn check_update_control(ctx: &SectionContext) -> Control {
         let checking = busy_checking || status.phase == UpdatePhase::Checking;
         let lines: Vec<SharedString> = [
             update_view::status_line(&status).filter(|_| status.phase != UpdatePhase::Checking),
+            update_view::paused_line(&status),
             update_view::manual_line(&status),
         ]
         .into_iter()

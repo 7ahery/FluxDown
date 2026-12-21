@@ -16,13 +16,14 @@ use fluxdown_protocol::{
     APP_VERSION, PROTOCOL_VERSION, UpdateFailure, UpdatePhase, UpdateStatusDto, update_prompt,
 };
 use fluxdown_ui_components::toast;
-use fluxdown_ui_components::{FluxIcon, tabular_numbers};
+use fluxdown_ui_components::{FluxIcon, tabular_numbers, tooltip_view};
 use fluxdown_ui_i18n::Translator;
 use fluxdown_ui_theme::active_theme;
 use gpui::{
     Anchor, Animation, AnimationExt as _, AnyElement, App, ClipboardItem, Context, Entity,
     InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels, Render,
-    SharedString, Styled as _, Window, div, ease_out_quint, prelude::FluentBuilder as _,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, ease_out_quint,
+    prelude::FluentBuilder as _,
 };
 use gpui_component::{
     Icon, Sizable as _, Size, WindowExt as _,
@@ -35,7 +36,9 @@ use gpui_component::{
 
 use crate::store::SettingsStore;
 use crate::update_prompt::install_in_flight;
-use crate::update_view::{download_percent, failure_key, portable_recovery, status_line};
+use crate::update_view::{
+    download_percent, failure_key, paused_line, portable_recovery, status_line,
+};
 
 /// chrome 布局条目 id（与 Web `web/src/shell/chromeCatalog.ts` 一致）。
 pub const VERSION_WIDGET_ID: &str = "appVersion";
@@ -300,7 +303,14 @@ impl VersionButton {
                 } else {
                     "updateTitleReady"
                 }),
-                with_version("newVersionFound", version),
+                match paused_line(status) {
+                    Some(line) => format!(
+                        "{}\n{}",
+                        with_version("newVersionFound", version),
+                        line.text(translator)
+                    ),
+                    None => with_version("newVersionFound", version),
+                },
             ),
             UpdateBadge::Downloading { version, percent } => {
                 let percent = percent.to_string();
@@ -437,8 +447,12 @@ fn version_menu(menu: PopupMenu, entity: &Entity<VersionButton>, cx: &App) -> Po
     }
     let title = SharedString::from(format!("FluxDown v{APP_VERSION}"));
     let subtitle = SharedString::from(subtitle);
+    let paused = paused_line(status).map(|line| SharedString::from(line.text(translator)));
+    let menu_width = active_theme(cx).density().status_control * 14.;
+    // 菜单行按内容取宽、不受菜单最大宽度约束，说明须自带宽度（扣除行内外边距）才会换行。
+    let paused_width = active_theme(cx).density().status_control * 12.75;
     let mut menu = menu
-        .max_w(active_theme(cx).density().status_control * 14.)
+        .max_w(menu_width)
         .item(
             PopupMenuItem::element(move |_, cx| {
                 let theme = active_theme(cx);
@@ -456,6 +470,16 @@ fn version_menu(menu: PopupMenu, entity: &Entity<VersionButton>, cx: &App) -> Po
                             .text_color(theme.tokens().colors.muted_foreground)
                             .child(subtitle.clone()),
                     )
+                    // 说明较长且是用户最需要的信息：换行显示，不像状态行那样截断。
+                    .children(paused.clone().map(|line| {
+                        div()
+                            .w(paused_width)
+                            .whitespace_normal()
+                            .text_size(caption.size)
+                            .line_height(caption.line_height)
+                            .text_color(theme.tokens().colors.muted_foreground)
+                            .child(line)
+                    }))
             })
             .disabled(true),
         )
@@ -594,7 +618,8 @@ impl Render for VersionButton {
             .with_size(Size::XSmall)
             .h(control_height)
             .px(tokens.spacing.xs)
-            .tooltip(tooltip)
+            // 按钮没有可见文案属性，提示移到外层后仍以它作无障碍名称。
+            .accessibility_label(tooltip.clone())
             .child(content)
             .dropdown_menu_with_anchor(anchor, move |menu, window, cx| {
                 let mut state = view.read(cx).state.clone();
@@ -617,6 +642,7 @@ impl Render for VersionButton {
             .rounded(radius)
             .when(highlighted, |this| this.bg(color.opacity(0.12)))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .tooltip(move |window, cx| tooltip_view(tooltip.clone(), window, cx))
             .child(trigger)
     }
 }

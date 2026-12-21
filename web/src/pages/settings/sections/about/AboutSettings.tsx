@@ -12,7 +12,7 @@ import type { ReleaseNoteDto } from '../../../../lib/rpc'
 import { Button, Dialog, toast } from '../../../../ui'
 import { rpcErrorText } from '../../../../lib/rpcErrorText'
 import { localizedReleaseBody, releaseDate, releaseNoteBlocks, stripVersionHeading } from '../../../../lib/releaseNotes'
-import { canCancel, canInstall, manualLine, manualUrl, statusLine, updateLineText, useUpdateStatus } from '../../../../lib/update'
+import { canCancel, canInstall, manualLine, manualUrl, pausedLine, statusLine, updateLineText, useUpdateStatus } from '../../../../lib/update'
 import { DaemonNumberRow, PrefDropdownRow, PrefSwitchRow, SettingsPage, SettingsRow, SettingsSection, useSettingsReadOnly, usePrefBoolean, usePrefString } from '../../kit'
 
 const CHROME_STORE = 'https://chromewebstore.google.com/detail/fluxdown/meleenglfggcmcajknpeeeiobnpfmahc'
@@ -108,7 +108,7 @@ function UpdateRow() {
 
   const checking = busy === 'check' || status?.phase === 'checking'
   // 「检查中」由检查按钮的 loading 承担，状态行不再重复显示。
-  const lines = status ? [checking ? null : statusLine(status), manualLine(status)].flatMap((line) => (line ? [updateLineText(t, line)] : [])) : []
+  const lines = status ? [checking ? null : statusLine(status), pausedLine(status), manualLine(status)].flatMap((line) => (line ? [updateLineText(t, line)] : [])) : []
   const url = status ? manualUrl(status) : null
   const notes = status?.notes ?? []
 
